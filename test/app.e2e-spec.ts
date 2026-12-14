@@ -3,10 +3,10 @@ import { INestApplication } from '@nestjs/common';
 import * as request from 'supertest';
 import { AppModule } from './../src/app.module';
 
-describe('AppController (e2e)', () => {
+describe('Curizm API (e2e)', () => {
   let app: INestApplication;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -15,10 +15,28 @@ describe('AppController (e2e)', () => {
     await app.init();
   });
 
-  it('/ (GET)', () => {
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('GET /example returns the example response', () => {
     return request(app.getHttpServer())
-      .get('/')
+      .get('/example')
       .expect(200)
-      .expect('Hello World!');
+      .expect({ message: 'This is an example response' });
+  });
+
+  it('GET /users lists the seeded user', () => {
+    return request(app.getHttpServer())
+      .get('/users')
+      .expect(200)
+      .expect([{ id: 1, name: 'John Doe' }]);
+  });
+
+  it('GET /users/1 returns the seeded user', () => {
+    return request(app.getHttpServer())
+      .get('/users/1')
+      .expect(200)
+      .expect({ id: 1, name: 'John Doe' });
   });
 });

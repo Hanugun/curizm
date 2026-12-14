@@ -1,99 +1,84 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Curizm
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+[![Checks](https://github.com/Hanugun/curizm/actions/workflows/checks.yml/badge.svg)](https://github.com/Hanugun/curizm/actions/workflows/checks.yml)
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://coveralls.io/github/nestjs/nest?branch=master" target="_blank"><img src="https://coveralls.io/repos/github/nestjs/nest/badge.svg?branch=master#9" alt="Coverage" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+Curizm is a small, runnable backend prototype: a NestJS REST API with interactive OpenAPI documentation and a separate Terraform configuration for PostgreSQL on Amazon RDS. The API serves a seeded user from memory, so you can explore it and run every API check without a database, AWS account, or credentials.
 
-## Description
+## Try the API
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+Use Node.js 22 and the pnpm version pinned in [`package.json`](package.json). With Corepack installed:
 
-## Project setup
-
-```bash
-$ pnpm install
+```sh
+corepack pnpm install --frozen-lockfile
+corepack pnpm run start:dev
 ```
 
-## Compile and run the project
+Open [Swagger UI](http://localhost:3000/api-docs) to try the endpoints, or run:
 
-```bash
-# development
-$ pnpm run start
-
-# watch mode
-$ pnpm run start:dev
-
-# production mode
-$ pnpm run start:prod
+```sh
+curl --fail --silent --show-error http://localhost:3000/users/1
+# {"id":1,"name":"John Doe"}
 ```
 
-## Run tests
+| Endpoint | Returns |
+| --- | --- |
+| `GET /example` | A sample JSON response to try the API. |
+| `GET /users` | The in-memory user list. |
+| `GET /users/1` | The seeded user, John Doe. |
+| `GET /api-docs` | Interactive Swagger UI. |
+| `GET /api-docs-json` | The generated OpenAPI document. |
 
-```bash
-# unit tests
-$ pnpm run test
+The API is read-only and has no authentication or persistence. To run the compiled server, use `corepack pnpm run build` followed by `corepack pnpm run start:prod`.
 
-# e2e tests
-$ pnpm run test:e2e
+## Architecture and deployment
 
-# test coverage
-$ pnpm run test:cov
+```mermaid
+flowchart LR
+    subgraph API["Local API · NestJS + TypeScript"]
+        Client["HTTP client"] --> Controllers["App and Users controllers"]
+        Controllers --> Users["UsersService · in-memory fixture"]
+        Bootstrap["NestJS bootstrap"] --> Swagger["Swagger UI and OpenAPI JSON"]
+    end
+    subgraph AWS["Separate AWS infrastructure · Terraform"]
+        Root["terraform/main.tf"] --> SG["Security group · TCP 5432 allowlist"]
+        Root --> RDS["Private PostgreSQL · Amazon RDS"]
+        SG --> RDS
+        RDS --> Secret["RDS-managed master secret · AWS Secrets Manager"]
+    end
 ```
 
-## Deployment
+[`src/main.ts`](src/main.ts) starts the NestJS app on port 3000 and mounts Swagger. [`src/users/`](src/users/) owns the users module, controller, and in-memory service. Unit tests sit next to the source, and [`test/`](test/) contains the Jest/Supertest HTTP tests.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+[`terraform/main.tf`](terraform/main.tf) defines a private PostgreSQL 16.1 RDS instance and its security group in AWS Seoul (`ap-northeast-2`). It does not declare a VPC or DB subnet group, so it relies on AWS defaults. Clients need private network access and an allowed IPv4 CIDR. The `rds_endpoint` output is the database endpoint, not an API URL. RDS manages the master password in Secrets Manager.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+Terraform does **not** deploy the NestJS app, and the app does **not** connect to RDS. This is a prototype infrastructure configuration: no remote state backend is configured, deletion protection is disabled, and the final snapshot is skipped. Before planning a deployment, verify that the configured engine version and instance class are available and configure a protected state backend. If these resources already exist, recover the original state from a secure copy or import the resources before applying. Do not run a fresh apply against an existing deployment without its state.
 
-```bash
-$ pnpm install -g mau
-$ mau deploy
+### Environment and credentials
+
+| Setting | When it applies | Purpose |
+| --- | --- | --- |
+| None | API setup, runtime, and tests | Port 3000 is set in code. The API does not load a `.env` file. |
+| `TF_VAR_database_client_cidrs` | Terraform plan/apply | Required set of trusted IPv4 CIDRs, e.g. `'["10.0.1.0/24"]'`. Replace the example with your private client network. |
+| `AWS_PROFILE` | Terraform plan/apply, if using a named AWS profile | Optional selector for AWS credentials. The provider can also use its standard credential chain, such as an IAM role. Not needed for validation. |
+
+## Checks
+
+[GitHub Actions](.github/workflows/checks.yml) runs these checks for pull requests and pushes to `main`. Run them from the repository root after installing dependencies:
+
+```sh
+corepack pnpm run lint
+corepack pnpm run typecheck
+corepack pnpm test --runInBand
+corepack pnpm run test:e2e --runInBand
+corepack pnpm run build
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+To check the infrastructure locally with Terraform 1.14.3, run:
 
-## Resources
+```sh
+terraform -chdir=terraform fmt -check -recursive
+terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
+terraform -chdir=terraform validate
+```
 
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Initialization downloads the provider recorded in the lockfile. These checks do not contact your AWS account, create resources, or deploy the API.
