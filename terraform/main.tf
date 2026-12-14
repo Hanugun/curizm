@@ -17,7 +17,7 @@ variable "database_client_cidrs" {
 
   validation {
     condition = length(var.database_client_cidrs) > 0 && alltrue([
-      for cidr in var.database_client_cidrs : can(cidrnetmask(cidr)) && !endswith(cidr, "/0")
+      for cidr in var.database_client_cidrs : can(cidrnetmask(cidr)) && try(tonumber(split("/", cidr)[1]) > 0, false)
     ])
     error_message = "Provide at least one IPv4 CIDR block, excluding /0 blocks."
   }
